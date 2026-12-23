@@ -5,28 +5,20 @@ import { ChromeSessionRepository } from "../../infrastructure/storage/chrome-ses
 import { scheduleTransition, SESSION_ALARM } from "../../infrastructure/alarms/session-alarm";
 
 const repository = new ChromeSessionRepository();
-const BLOCK_RULE_ID = 1;
 
 async function readPreferences(): Promise<UserPreferences> {
   return (await repository.readPreferences()) ?? DEFAULT_PREFERENCES;
 }
 
-async function applyNavigationPolicy(state: SessionState): Promise<void> {
-  const shouldBlock = state.status !== "active";
-  const addRules: chrome.declarativeNetRequest.Rule[] = shouldBlock ? [{
-    id: BLOCK_RULE_ID,
-    priority: 1,
-    action: { type: chrome.declarativeNetRequest.RuleActionType.BLOCK },
-    condition: { urlFilter: "||youtube.com/", resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME] }
-  }] : [];
-  await chrome.declarativeNetRequest.updateDynamicRules({
-    removeRuleIds: [BLOCK_RULE_ID],
-    addRules
-  });
+// YouTube must load so the content script can render the full-screen gate.
+// Blocking the navigation with DNR would prevent that overlay from ever appearing.
+async function publishAccessState(state: SessionState): Promise<void> {
   const tabs = await chrome.tabs.query({ url: ["https://www.youtube.com/*", "https://youtube.com/*"] });
   for (const tab of tabs) {
     if (tab.id !== undefined) {
-      void chrome.tabs.sendMessage(tab.id, { type: "SET_ACCESS", status: state.status, recoveryEndsAt: state.recoveryEndsAt }).catch(() => undefined);
+      void chrome.tabs.sendMessage(tab.id, {
+        type: "SET_ACCESS", status: state.status, recoveryEndsAt: state.recoveryEndsAt
+      }).catch(() => undefined);
     }
   }
 }
@@ -36,7 +28,7 @@ async function reconcile(): Promise<SessionState> {
   const preferences = await readPreferences();
   const next = transitionAt(current, Date.now(), { recoveryMinutes: preferences.recoveryMinutes });
   if (next !== current) await repository.writeSession(next);
-  await applyNavigationPolicy(next);
+  await publishAccessState(next);
   const target = next.status === "active" ? next.endsAt : next.status === "recovery" ? next.recoveryEndsAt : null;
   await scheduleTransition(target);
   return next;
@@ -59,7 +51,7 @@ chrome.runtime.onMessage.addListener((message: {
       const state = await reconcile();
       const next = startSession(state, message.durationMinutes!, Date.now(), message.purpose!);
       await repository.writeSession(next);
-      await applyNavigationPolicy(next);
+      await publishAccessState(next);
       await scheduleTransition(next.endsAt);
       return next;
     })().then(sendResponse).catch((error: unknown) => sendResponse({ error: error instanceof Error ? error.message : "Unable to start session." }));
@@ -70,7 +62,7 @@ chrome.runtime.onMessage.addListener((message: {
     void reconcile().then(async (session) => sendResponse({
       session,
       preferences: await repository.readPreferences()
-    }));
+    })).catch((error: unknown) => sendResponse({ error: error instanceof Error ? error.message : "Unable to read session state." }));
     return true;
   }
 
@@ -84,8 +76,7 @@ chrome.runtime.onMessage.addListener((message: {
       return false;
     }
     const preferences: UserPreferences = {
-      profile,
-      recoveryMinutes,
+      profile, recoveryMinutes,
       grayscaleVideo: message.preferences.grayscaleVideo as boolean,
       disableShorts: message.preferences.disableShorts as boolean,
       hideComments: message.preferences.hideComments as boolean,
