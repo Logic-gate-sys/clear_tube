@@ -1,5 +1,5 @@
 type StateResponse = {
-  session: { status: "idle" | "active" | "recovery"; endsAt: number | null; recoveryEndsAt: number | null };
+  session: { status: "idle" | "active" | "recovery"; endsAt: number | null; recoveryEndsAt: number | null; purpose: string | null };
   preferences: { profile: "scrolling" | "watching" | "both"; recoveryMinutes: number } | null;
 };
 
@@ -18,6 +18,8 @@ export async function renderPopup(root: HTMLDivElement): Promise<void> {
         <option value="watching">Endless watching</option>
         <option value="both">Both</option>
       </select>
+      <label for="purpose">What are you here to do?</label>
+      <input id="purpose" maxlength="100" placeholder="e.g. Watch the lecture on recursion" />
       <label for="recovery">Recovery period</label>
       <select id="recovery">
         <option value="10">10 minutes</option><option value="15">15 minutes</option>
@@ -29,6 +31,7 @@ export async function renderPopup(root: HTMLDivElement): Promise<void> {
       <p class="note">When your session ends, YouTube is blocked during recovery. Closing a tab does not end the timer.</p>
     </section>`;
   const profile = root.querySelector<HTMLSelectElement>("#profile")!;
+  const purpose = root.querySelector<HTMLInputElement>("#purpose")!;
   const recovery = root.querySelector<HTMLSelectElement>("#recovery")!;
   profile.value = response.preferences?.profile ?? "";
   recovery.value = String(response.preferences?.recoveryMinutes ?? 20);
@@ -38,7 +41,7 @@ export async function renderPopup(root: HTMLDivElement): Promise<void> {
   status.textContent = response.session.status === "idle"
     ? "YouTube is locked until you complete setup and start a session."
     : response.session.status === "active"
-      ? "A session is currently active."
+      ? `Session active: ${response.session.purpose ?? "your planned activity"}.`
       : "Recovery is active. YouTube will unlock when it ends.";
 
   root.querySelectorAll<HTMLButtonElement>("[data-duration]").forEach((button) => {
@@ -59,6 +62,11 @@ export async function renderPopup(root: HTMLDivElement): Promise<void> {
       profile.focus();
       return;
     }
+    if (!purpose.value.trim()) {
+      status.textContent = "Enter a purpose for this session.";
+      purpose.focus();
+      return;
+    }
     if (!selected) {
       status.textContent = "Choose a session length first.";
       return;
@@ -73,11 +81,11 @@ export async function renderPopup(root: HTMLDivElement): Promise<void> {
     }
     const result = await chrome.runtime.sendMessage({
       type: "START_SESSION",
-      durationMinutes: Number(selected.dataset.duration)
+      durationMinutes: Number(selected.dataset.duration),
+      purpose: purpose.value.trim()
     });
     status.textContent = result?.error ?? "Session started. Use YouTube with intention.";
   });
-
   if (deadline && deadline > Date.now()) {
     const mins = Math.ceil((deadline - Date.now()) / 60_000);
     status.textContent += ` About ${mins} minute(s) remain.`;
