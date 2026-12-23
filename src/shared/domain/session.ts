@@ -5,16 +5,13 @@ export interface SessionState {
   startedAt: number | null;
   endsAt: number | null;
   recoveryEndsAt: number | null;
+  purpose: string | null;
 }
 
 export const IDLE_SESSION: SessionState = {
   status: "idle",
   startedAt: null,
   endsAt: null,
-  recoveryEndsAt: null
+  recoveryEndsAt: null,
+  purpose: null
 };
-
-export type SessionEvent =
-  | { type: "session-started"; endsAt: number }
-  | { type: "session-expired"; recoveryEndsAt: number }
-  | { type: "recovery-ended" };
