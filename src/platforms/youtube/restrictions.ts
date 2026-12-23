@@ -9,15 +9,13 @@ export function getYouTubeRestrictionStyles(
   settings: Partial<UserPreferences> = DEFAULT_PREFERENCES
 ): string {
   const rules: string[] = [];
-  const reduceScrolling = profile === "scrolling" || profile === "both";
-  const reduceWatching = profile === "watching" || profile === "both";
+  void profile;
 
   if (settings.disableShorts) rules.push(`${YOUTUBE_SELECTORS.shorts} { display: none !important; }`);
-  if (reduceScrolling) rules.push(`${YOUTUBE_SELECTORS.homeFeed} { display: none !important; }`);
   if (settings.hideComments) rules.push(`${YOUTUBE_SELECTORS.comments} { display: none !important; }`);
   if (settings.hidePlaylist) rules.push(`${YOUTUBE_SELECTORS.playlist} { display: none !important; }`);
   if (settings.hideSuggestions) rules.push(`${YOUTUBE_SELECTORS.searchSuggestions} { display: none !important; }`);
-  if (settings.hideRecommendations || reduceWatching) {
+  if (settings.hideRecommendations) {
     rules.push(`${YOUTUBE_SELECTORS.relatedVideos} { display: none !important; }`);
   }
   if (settings.hideRecommendations) {
