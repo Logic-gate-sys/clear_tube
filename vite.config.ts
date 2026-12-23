@@ -1,5 +1,8 @@
+import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
+
+const root = fileURLToPath(new URL(".", import.meta.url));
 
 export default defineConfig({
   build: {
@@ -7,9 +10,9 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       input: {
-        popup: resolve(import.meta.dirname, "popup.html"),
-        background: resolve(import.meta.dirname, "src/extension/background/index.ts"),
-        youtube: resolve(import.meta.dirname, "src/platforms/youtube/content-entry.ts")
+        popup: resolve(root, "popup.html"),
+        background: resolve(root, "src/extension/background/index.ts"),
+        youtube: resolve(root, "src/platforms/youtube/content-entry.ts")
       },
       output: {
         entryFileNames: "assets/[name].js",
