@@ -26,7 +26,7 @@ async function applyNavigationPolicy(state: SessionState): Promise<void> {
   const tabs = await chrome.tabs.query({ url: ["https://www.youtube.com/*", "https://youtube.com/*"] });
   for (const tab of tabs) {
     if (tab.id !== undefined) {
-      void chrome.tabs.sendMessage(tab.id, { type: "SET_ACCESS", status: state.status }).catch(() => undefined);
+      void chrome.tabs.sendMessage(tab.id, { type: "SET_ACCESS", status: state.status, recoveryEndsAt: state.recoveryEndsAt }).catch(() => undefined);
     }
   }
 }
