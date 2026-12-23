@@ -117,5 +117,5 @@ const observer = new MutationObserver(() => {
   if (mutationTimer) clearTimeout(mutationTimer);
   mutationTimer = setTimeout(() => { void syncFromStorage(); }, 350);
 });
-observer.observe(document.documentElement, { childList: true, subtree: true });
+observer.observe(document.querySelector("ytd-app") ?? document.body, { childList: true, subtree: true });
 void syncFromStorage();
