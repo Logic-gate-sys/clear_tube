@@ -21,8 +21,7 @@ function formatCountdown(milliseconds: number): string {
 
 function removeOverlay(): void {
   document.getElementById(OVERLAY_ID)?.remove();
-  if (overlayTimer) clearInterval(overlayTimer);
-  overlayTimer = undefined;
+  // Keep the deadline watcher alive after the user continues into YouTube.
 }
 
 function renderOverlay(status: AccessStatus): void {
