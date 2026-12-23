@@ -17,3 +17,7 @@ button { cursor: pointer; border: 1px solid #383e49; border-radius: 8px; padding
 
 input { width: 100%; padding: 10px; border: 1px solid #383e49; border-radius: 9px; color: #f3f4f6; background: #1a1e25; }
 input::placeholder { color: #737987; }
+
+button:disabled, select:disabled, input:disabled { cursor: not-allowed; opacity: .55; }
+.primary:disabled { color: #a0a58d; background: #343a2a; }
+.countdown { margin: -7px 0 16px; color: #d8f36a; font-size: 22px; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
