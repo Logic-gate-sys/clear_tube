@@ -21,12 +21,15 @@ Load the unpacked extension from the generated `dist/` directory at `chrome://ex
 
 ## Downloading a distributable
 
-Every successful GitHub Actions run builds a ZIP containing the production extension files. You can download the latest CI package from the repository's **Actions** tab:
+Every successful GitHub Actions run publishes two artifacts. You can download them from the run in the repository's **Actions** tab:
 
 1. Open the latest successful **CI and Release** run.
 2. Scroll to **Artifacts**.
-3. Download `clear-tube-distributable` and extract the ZIP.
-4. In Chrome, open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the extracted folder containing `manifest.json`.
+3. Download **`clear-tube-dist`** if you want the raw production build, or **`clear-tube-chrome-package`** if you want the ZIP package.
+4. Extract the downloaded artifact/package. If you downloaded the dist artifact, use the extracted folder that contains `manifest.json`; if you downloaded the Chrome package, extract its ZIP and use the resulting folder.
+5. In Chrome, open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select that folder.
+
+The two artifacts contain the same built extension files; they are provided in different download formats for convenience. CI artifacts are retained for 30 days. For a versioned package, open the repository's **Releases** page and download the `clear-tube-X.Y.Z.zip` asset.
 
 CI artifacts are temporary and retained for 30 days. For a versioned package, open the repository's **Releases** page and download the `clear-tube-X.Y.Z.zip` asset.
 
