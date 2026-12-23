@@ -19,7 +19,7 @@ export function getYouTubeRestrictionStyles(profile: WeaknessProfile): string {
     rules.push(`${YOUTUBE_SELECTORS.relatedVideos} { display: none !important; }`);
   }
 
-  return rules.join("\\n");
+  return rules.join("\n");
 }
 
 export function applyYouTubeRestrictions(profile: WeaknessProfile): void {
