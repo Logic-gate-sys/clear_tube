@@ -1,6 +1,6 @@
-import { IDLE_SESSION, type SessionState } from "../../shared/domain/session";
-import { DEFAULT_PREFERENCES, type UserPreferences } from "../../shared/domain/profile";
-import { transitionAt } from "../../core/session/session-service";
+import type { SessionState } from "../../shared/domain/session";
+import { DEFAULT_PREFERENCES, type UserPreferences, isWeaknessProfile } from "../../shared/domain/profile";
+import { startSession, transitionAt } from "../../core/session/session-service";
 import { ChromeSessionRepository } from "../../infrastructure/storage/chrome-session-repository";
 import { scheduleTransition, SESSION_ALARM } from "../../infrastructure/alarms/session-alarm";
 
@@ -22,6 +22,15 @@ async function applyNavigationPolicy(state: SessionState): Promise<void> {
       condition: { urlFilter: "||youtube.com/", resourceTypes: ["main_frame"] }
     }] : []
   });
+  const tabs = await chrome.tabs.query({ url: ["https://www.youtube.com/*", "https://youtube.com/*"] });
+  for (const tab of tabs) {
+    if (tab.id !== undefined) {
+      void chrome.tabs.sendMessage(tab.id, {
+        type: "SET_ACCESS",
+        status: state.status
+      }).catch(() => undefined);
+    }
+  }
 }
 
 async function reconcile(): Promise<SessionState> {
@@ -41,17 +50,15 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === SESSION_ALARM) void reconcile();
 });
 
-chrome.runtime.onMessage.addListener((message: { type?: string; durationMinutes?: number }, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message: {
+  type?: string;
+  durationMinutes?: number;
+  preferences?: { profile?: unknown; recoveryMinutes?: unknown };
+}, _sender, sendResponse) => {
   if (message.type === "START_SESSION" && typeof message.durationMinutes === "number") {
     void (async () => {
       const state = await reconcile();
-      if (state.status !== "idle") throw new Error("A session or recovery period is already active.");
-      const next: SessionState = {
-        status: "active",
-        startedAt: Date.now(),
-        endsAt: Date.now() + message.durationMinutes! * 60_000,
-        recoveryEndsAt: null
-      };
+      const next = startSession(state, message.durationMinutes!, Date.now());
       await repository.writeSession(next);
       await applyNavigationPolicy(next);
       await scheduleTransition(next.endsAt);
@@ -66,7 +73,14 @@ chrome.runtime.onMessage.addListener((message: { type?: string; durationMinutes?
   }
 
   if (message.type === "SAVE_PREFERENCES" && message.preferences) {
-    void repository.writePreferences(message.preferences as UserPreferences).then(() => reconcile()).then(sendResponse);
+    const { profile, recoveryMinutes } = message.preferences;
+    if (!isWeaknessProfile(profile) || typeof recoveryMinutes !== "number" ||
+        !Number.isInteger(recoveryMinutes) || recoveryMinutes < 1 || recoveryMinutes > 120) {
+      sendResponse({ error: "Choose a profile and a recovery period between 1 and 120 minutes." });
+      return false;
+    }
+    void repository.writePreferences({ profile, recoveryMinutes }).then(() => reconcile()).then(sendResponse)
+      .catch((error: unknown) => sendResponse({ error: error instanceof Error ? error.message : "Unable to save preferences." }));
     return true;
   }
   return false;
