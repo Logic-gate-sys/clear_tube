@@ -52,7 +52,7 @@ chrome.runtime.onMessage.addListener((message: {
   type?: string;
   durationMinutes?: number;
   purpose?: string;
-  preferences?: { profile?: unknown; recoveryMinutes?: unknown };
+  preferences?: { profile?: unknown; recoveryMinutes?: unknown; grayscaleVideo?: unknown; disableShorts?: unknown; hideComments?: unknown; hidePlaylist?: unknown; hideSuggestions?: unknown; hideRecommendations?: unknown };
 }, _sender, sendResponse) => {
   if (message.type === "START_SESSION" && typeof message.durationMinutes === "number" && typeof message.purpose === "string") {
     void (async () => {
@@ -76,12 +76,24 @@ chrome.runtime.onMessage.addListener((message: {
 
   if (message.type === "SAVE_PREFERENCES" && message.preferences) {
     const { profile, recoveryMinutes } = message.preferences;
+    const booleanSettings = ["grayscaleVideo", "disableShorts", "hideComments", "hidePlaylist", "hideSuggestions", "hideRecommendations"] as const;
+    const invalidBoolean = booleanSettings.some((key) => typeof message.preferences?.[key] !== "boolean");
     if (!isWeaknessProfile(profile) || typeof recoveryMinutes !== "number" ||
-        !Number.isInteger(recoveryMinutes) || recoveryMinutes < 1 || recoveryMinutes > 120) {
-      sendResponse({ error: "Choose a profile and a recovery period between 1 and 120 minutes." });
+        !Number.isInteger(recoveryMinutes) || recoveryMinutes < 1 || recoveryMinutes > 120 || invalidBoolean) {
+      sendResponse({ error: "Choose a valid profile, recovery period, and content settings." });
       return false;
     }
-    void repository.writePreferences({ profile, recoveryMinutes }).then(() => reconcile()).then(sendResponse)
+    const preferences: UserPreferences = {
+      profile,
+      recoveryMinutes,
+      grayscaleVideo: message.preferences.grayscaleVideo as boolean,
+      disableShorts: message.preferences.disableShorts as boolean,
+      hideComments: message.preferences.hideComments as boolean,
+      hidePlaylist: message.preferences.hidePlaylist as boolean,
+      hideSuggestions: message.preferences.hideSuggestions as boolean,
+      hideRecommendations: message.preferences.hideRecommendations as boolean
+    };
+    void repository.writePreferences(preferences).then(() => reconcile()).then(sendResponse)
       .catch((error: unknown) => sendResponse({ error: error instanceof Error ? error.message : "Unable to save preferences." }));
     return true;
   }
