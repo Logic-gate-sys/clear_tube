@@ -73,5 +73,5 @@ const observer = new MutationObserver(() => {
     });
   }, 350);
 });
-observer.observe(document.documentElement, { childList: true, subtree: true });
+observer.observe(document.querySelector("ytd-app") ?? document.body, { childList: true, subtree: true });
 void syncFromStorage();
