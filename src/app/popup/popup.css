@@ -14,3 +14,6 @@ button { cursor: pointer; border: 1px solid #383e49; border-radius: 8px; padding
 .durations button.selected { border-color: #d8f36a; color: #e7f6b0; background: #2a321b; }
 .primary { width: 100%; margin-top: 18px; padding: 12px; border: 0; color: #202711; background: #d8f36a; font-weight: 750; }
 .note { margin-top: 12px; line-height: 1.5; }
+
+input { width: 100%; padding: 10px; border: 1px solid #383e49; border-radius: 9px; color: #f3f4f6; background: #1a1e25; }
+input::placeholder { color: #737987; }
