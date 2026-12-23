@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "ClearTube",
+  "description": "Use YouTube intentionally with time-bounded sessions and recovery periods.",
+  "version": "0.1.0",
+  "permissions": ["storage", "alarms", "declarativeNetRequest", "tabs"],
+  "host_permissions": ["https://www.youtube.com/*", "https://youtube.com/*"],
+  "background": {
+    "service_worker": "assets/background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "ClearTube",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*", "https://youtube.com/*"],
+      "js": ["assets/youtube.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
