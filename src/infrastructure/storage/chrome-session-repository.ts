@@ -1,5 +1,5 @@
 import { IDLE_SESSION, type SessionState } from "../../shared/domain/session";
-import { DEFAULT_PREFERENCES, type UserPreferences } from "../../shared/domain/profile";
+import { normalizePreferences, type UserPreferences } from "../../shared/domain/profile";
 import type { SessionRepository } from "./session-repository";
 
 const SESSION_KEY = "cleartube.session";
@@ -17,8 +17,8 @@ export class ChromeSessionRepository implements SessionRepository {
 
   async readPreferences(): Promise<UserPreferences | null> {
     const stored = await chrome.storage.local.get(PREFERENCES_KEY);
-    const preferences = stored[PREFERENCES_KEY] as UserPreferences | undefined;
-    return preferences ?? null;
+    const preferences = stored[PREFERENCES_KEY];
+    return preferences === undefined ? null : normalizePreferences(preferences);
   }
 
   async writePreferences(preferences: UserPreferences): Promise<void> {
