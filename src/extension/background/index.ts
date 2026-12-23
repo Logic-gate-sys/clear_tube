@@ -17,7 +17,7 @@ async function applyNavigationPolicy(state: SessionState): Promise<void> {
     id: BLOCK_RULE_ID,
     priority: 1,
     action: { type: chrome.declarativeNetRequest.RuleActionType.BLOCK },
-    condition: { urlFilter: "||youtube.com/", resourceTypes: ["main_frame"] }
+    condition: { urlFilter: "||youtube.com/", resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME] }
   }] : [];
   await chrome.declarativeNetRequest.updateDynamicRules({
     removeRuleIds: [BLOCK_RULE_ID],
