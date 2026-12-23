@@ -1,34 +1,31 @@
 import { applyYouTubeRestrictions } from "./restrictions";
 import { normalizePreferences, type UserPreferences } from "../../shared/domain/profile";
 
-const SESSION_KEY = "cleartube.session";
-const PREFERENCES_KEY = "cleartube.preferences";
 const OVERLAY_ID = "cleartube-access-overlay";
-
 type AccessStatus = "idle" | "active" | "recovery";
-type StoredSession = { status?: AccessStatus; endsAt?: number | null; recoveryEndsAt?: number | null };
+type SessionSnapshot = { status: AccessStatus; endsAt: number | null; recoveryEndsAt: number | null; purpose?: string | null };
+type StateResponse = { session: SessionSnapshot; preferences: UserPreferences | null };
 
+let hasContinued = false;
 let overlayTimer: ReturnType<typeof setInterval> | undefined;
-let currentRecoveryEndsAt: number | null = null;
+let activeEndsAt: number | null = null;
+let recoveryEndsAt: number | null = null;
+let currentStatus: AccessStatus = "idle";
+let lastPreferences = normalizePreferences(undefined);
+let refreshInFlight = false;
 
 function formatCountdown(milliseconds: number): string {
   const seconds = Math.ceil(Math.max(0, milliseconds) / 1_000);
-  const minutes = Math.floor(seconds / 60);
-  return `${String(minutes).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+  return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function updateOverlayCountdown(): void {
-  const host = document.getElementById(OVERLAY_ID);
-  const output = host?.shadowRoot?.querySelector<HTMLElement>("#countdown");
-  if (!output || currentRecoveryEndsAt === null) return;
-  const remaining = currentRecoveryEndsAt - Date.now();
-  output.textContent = remaining > 0 ? formatCountdown(remaining) : "00:00";
-  if (remaining <= 0) {
-    void chrome.runtime.sendMessage({ type: "GET_STATE" }).catch(() => undefined);
-  }
+function removeOverlay(): void {
+  document.getElementById(OVERLAY_ID)?.remove();
+  if (overlayTimer) clearInterval(overlayTimer);
+  overlayTimer = undefined;
 }
 
-function renderLock(status: AccessStatus, recoveryEndsAt: number | null): void {
+function renderOverlay(status: AccessStatus): void {
   let host = document.getElementById(OVERLAY_ID);
   if (!host) {
     host = document.createElement("div");
@@ -37,7 +34,7 @@ function renderLock(status: AccessStatus, recoveryEndsAt: number | null): void {
     const shadow = host.attachShadow({ mode: "open" });
     shadow.innerHTML = `
       <style>
-        :host { all: initial; position: fixed; inset: 0; z-index: 2147483647; display: block; }
+        :host { all: initial; position: fixed; inset: 0; z-index: 2147483647; display: block; pointer-events: auto; }
         .veil { width: 100%; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; background: #101216; color: #f4f5f6; font: 16px/1.5 system-ui, sans-serif; text-align: center; }
         .card { width: min(100%, 440px); padding: 42px 32px; border: 1px solid #343944; border-radius: 22px; background: #191d24; box-sizing: border-box; }
         .mark { margin: 0 auto 18px; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: #d8f36a; color: #202711; font-weight: 800; font-size: 24px; }
@@ -45,77 +42,113 @@ function renderLock(status: AccessStatus, recoveryEndsAt: number | null): void {
         p { margin: 0; color: #b1b6c0; }
         #countdown { margin: 26px 0 18px; color: #d8f36a; font-size: clamp(48px, 12vw, 76px); line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
         .eyebrow { margin-bottom: 10px; color: #aab0ba; font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+        .continue { width: 100%; margin-top: 24px; padding: 13px 18px; border: 0; border-radius: 10px; background: #d8f36a; color: #202711; font: 700 14px system-ui, sans-serif; cursor: pointer; }
+        .continue:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
       </style>
-      <main class="veil">
-        <section class="card">
-          <div class="mark">C</div>
-          <div class="eyebrow" id="eyebrow"></div>
-          <h1 id="heading"></h1>
-          <div id="countdown" aria-live="off"></div>
-          <p id="message"></p>
-        </section>
-      </main>`;
+      <main class="veil"><section class="card">
+        <div class="mark">C</div><div class="eyebrow" id="eyebrow"></div>
+        <h1 id="heading"></h1><div id="countdown" aria-live="off"></div>
+        <p id="message"></p><button class="continue" id="continue" hidden>Continue to YouTube</button>
+      </section></main>`;
   }
-
-  currentRecoveryEndsAt = status === "recovery" ? recoveryEndsAt : null;
   const shadow = host.shadowRoot!;
   const eyebrow = shadow.querySelector<HTMLElement>("#eyebrow")!;
   const heading = shadow.querySelector<HTMLElement>("#heading")!;
   const message = shadow.querySelector<HTMLElement>("#message")!;
   const countdown = shadow.querySelector<HTMLElement>("#countdown")!;
+  const button = shadow.querySelector<HTMLButtonElement>("#continue")!;
 
-  if (status === "recovery") {
+  if (status === "active") {
+    eyebrow.textContent = "Intentional access";
+    heading.textContent = "Ready for your session?";
+    message.textContent = "Your session is active. Continue only if you're ready to focus on the purpose you set.";
+    countdown.hidden = false;
+    countdown.textContent = formatCountdown((activeEndsAt ?? Date.now()) - Date.now());
+    button.hidden = false;
+    button.onclick = () => {
+      if (activeEndsAt === null || Date.now() >= activeEndsAt) { void syncFromBackground(); return; }
+      hasContinued = true;
+      removeOverlay();
+      applyYouTubeRestrictions(lastPreferences.profile, lastPreferences);
+    };
+  } else if (status === "recovery") {
     eyebrow.textContent = "Recovery period";
     heading.textContent = "Your session is complete.";
-    message.textContent = "Take a break. YouTube will unlock automatically when this countdown ends.";
+    message.textContent = "YouTube is locked until your recovery period ends.";
     countdown.hidden = false;
-    updateOverlayCountdown();
-    if (!overlayTimer) overlayTimer = setInterval(updateOverlayCountdown, 1_000);
+    countdown.textContent = formatCountdown((recoveryEndsAt ?? Date.now()) - Date.now());
+    button.hidden = true;
   } else {
     eyebrow.textContent = "Intentional access";
     heading.textContent = "Start with intention.";
     message.textContent = "YouTube is locked. Open ClearTube, choose your purpose, and start a session.";
     countdown.hidden = true;
-    countdown.textContent = "";
-    if (overlayTimer) clearInterval(overlayTimer);
-    overlayTimer = undefined;
+    button.hidden = true;
   }
 }
 
-function setAccess(status: AccessStatus, recoveryEndsAt: number | null, preferences: UserPreferences): void {
-  const existing = document.getElementById(OVERLAY_ID);
-  if (status === "active") {
-    existing?.remove();
-    currentRecoveryEndsAt = null;
-    if (overlayTimer) clearInterval(overlayTimer);
-    overlayTimer = undefined;
-    applyYouTubeRestrictions(preferences.profile, preferences);
+function applyState(session: SessionSnapshot, preferences: UserPreferences): void {
+  const previousStatus = currentStatus;
+  currentStatus = session.status;
+  activeEndsAt = session.endsAt;
+  recoveryEndsAt = session.recoveryEndsAt;
+  lastPreferences = preferences;
+
+  if (session.status === "active") {
+    if (activeEndsAt === null || Date.now() >= activeEndsAt) {
+      void syncFromBackground();
+      return;
+    }
+    if (previousStatus !== "active") hasContinued = false;
+    if (hasContinued) {
+      removeOverlay();
+      applyYouTubeRestrictions(preferences.profile, preferences);
+    } else {
+      renderOverlay("active");
+    }
   } else {
-    renderLock(status, recoveryEndsAt);
+    hasContinued = false;
+    renderOverlay(session.status);
+  }
+  if (!overlayTimer) {
+    overlayTimer = setInterval(() => {
+      if (currentStatus === "active" && activeEndsAt !== null) {
+        if (Date.now() >= activeEndsAt) void syncFromBackground();
+        else {
+          const output = document.getElementById(OVERLAY_ID)?.shadowRoot?.querySelector<HTMLElement>("#countdown");
+          if (output && !output.hidden) output.textContent = formatCountdown(activeEndsAt - Date.now());
+        }
+      } else if (currentStatus === "recovery" && recoveryEndsAt !== null) {
+        const output = document.getElementById(OVERLAY_ID)?.shadowRoot?.querySelector<HTMLElement>("#countdown");
+        if (output) output.textContent = formatCountdown(recoveryEndsAt - Date.now());
+        if (Date.now() >= recoveryEndsAt) void syncFromBackground();
+      }
+    }, 1_000);
   }
 }
 
-async function syncFromStorage(): Promise<void> {
-  const stored = await chrome.storage.local.get([SESSION_KEY, PREFERENCES_KEY]);
-  const session = (stored[SESSION_KEY] as StoredSession | undefined) ?? {};
-  const preferences = normalizePreferences(stored[PREFERENCES_KEY]);
-  const status = session.status ?? "idle";
-  setAccess(status, session.recoveryEndsAt ?? null, preferences);
+async function syncFromBackground(): Promise<void> {
+  if (refreshInFlight) return;
+  refreshInFlight = true;
+  try {
+    const response = await chrome.runtime.sendMessage({ type: "GET_STATE" }) as StateResponse;
+    if (response?.session) applyState(response.session, normalizePreferences(response.preferences));
+  } catch {
+    // Fail closed: an unavailable background worker must not expose YouTube.
+    hasContinued = false;
+    renderOverlay("idle");
+  } finally {
+    refreshInFlight = false;
+  }
 }
 
-chrome.runtime.onMessage.addListener((message: { type?: string; status?: AccessStatus; recoveryEndsAt?: number | null }) => {
-  if (message.type === "SET_ACCESS" && message.status) {
-    void syncFromStorage();
-  }
+chrome.runtime.onMessage.addListener((message: { type?: string }) => {
+  if (message.type === "SET_ACCESS") void syncFromBackground();
 });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && (changes[SESSION_KEY] || changes[PREFERENCES_KEY])) void syncFromStorage();
+  if (area === "local" && (changes["cleartube.session"] || changes["cleartube.preferences"])) void syncFromBackground();
 });
 
-let mutationTimer: ReturnType<typeof setTimeout> | undefined;
-const observer = new MutationObserver(() => {
-  if (mutationTimer) clearTimeout(mutationTimer);
-  mutationTimer = setTimeout(() => { void syncFromStorage(); }, 350);
-});
-observer.observe(document.querySelector("ytd-app") ?? document.body, { childList: true, subtree: true });
-void syncFromStorage();
+// Install the blocking surface synchronously before requesting authoritative state.
+renderOverlay("idle");
+void syncFromBackground();
