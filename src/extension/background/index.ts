@@ -25,10 +25,7 @@ async function applyNavigationPolicy(state: SessionState): Promise<void> {
   const tabs = await chrome.tabs.query({ url: ["https://www.youtube.com/*", "https://youtube.com/*"] });
   for (const tab of tabs) {
     if (tab.id !== undefined) {
-      void chrome.tabs.sendMessage(tab.id, {
-        type: "SET_ACCESS",
-        status: state.status
-      }).catch(() => undefined);
+      void chrome.tabs.sendMessage(tab.id, { type: "SET_ACCESS", status: state.status }).catch(() => undefined);
     }
   }
 }
@@ -53,12 +50,13 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 chrome.runtime.onMessage.addListener((message: {
   type?: string;
   durationMinutes?: number;
+  purpose?: string;
   preferences?: { profile?: unknown; recoveryMinutes?: unknown };
 }, _sender, sendResponse) => {
-  if (message.type === "START_SESSION" && typeof message.durationMinutes === "number") {
+  if (message.type === "START_SESSION" && typeof message.durationMinutes === "number" && typeof message.purpose === "string") {
     void (async () => {
       const state = await reconcile();
-      const next = startSession(state, message.durationMinutes!, Date.now());
+      const next = startSession(state, message.durationMinutes!, Date.now(), message.purpose!);
       await repository.writeSession(next);
       await applyNavigationPolicy(next);
       await scheduleTransition(next.endsAt);
@@ -68,7 +66,10 @@ chrome.runtime.onMessage.addListener((message: {
   }
 
   if (message.type === "GET_STATE") {
-    void reconcile().then(async (session) => sendResponse({ session, preferences: await readPreferences() }));
+    void reconcile().then(async (session) => sendResponse({
+      session,
+      preferences: await repository.readPreferences()
+    }));
     return true;
   }
 
