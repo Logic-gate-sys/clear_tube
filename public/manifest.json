@@ -3,7 +3,7 @@
   "name": "ClearTube",
   "description": "Use YouTube intentionally with time-bounded sessions and recovery periods.",
   "version": "0.1.0",
-  "permissions": ["storage", "alarms", "declarativeNetRequest", "tabs"],
+  "permissions": ["storage", "alarms", "tabs"],
   "host_permissions": ["https://www.youtube.com/*", "https://youtube.com/*"],
   "background": {
     "service_worker": "assets/background.js",
@@ -17,7 +17,7 @@
     {
       "matches": ["https://www.youtube.com/*", "https://youtube.com/*"],
       "js": ["assets/youtube.js"],
-      "run_at": "document_idle"
+      "run_at": "document_start"
     }
   ]
 }
