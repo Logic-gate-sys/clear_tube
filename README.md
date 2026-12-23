@@ -19,6 +19,36 @@ npm run build
 
 Load the unpacked extension from the generated `dist/` directory at `chrome://extensions` with Developer mode enabled.
 
+## Downloading a distributable
+
+Every successful GitHub Actions run builds a ZIP containing the production extension files. You can download the latest CI package from the repository's **Actions** tab:
+
+1. Open the latest successful **CI and Release** run.
+2. Scroll to **Artifacts**.
+3. Download `clear-tube-distributable` and extract the ZIP.
+4. In Chrome, open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the extracted folder containing `manifest.json`.
+
+CI artifacts are temporary and retained for 30 days. For a versioned package, open the repository's **Releases** page and download the `clear-tube-X.Y.Z.zip` asset.
+
+### Releasing a new version
+
+1. Update the version in both `package.json` and `public/manifest.json`.
+2. Merge the change to `main` after CI passes.
+3. Create and push a matching version tag, for example:
+
+```bash
+git tag v0.1.1
+git push origin v0.1.1
+```
+
+The tagged workflow checks that the tag matches the package version, reruns verification, builds the ZIP, and creates a GitHub Release with the distributable attached.
+
+### Automatic updates
+
+A GitHub Release is a download channel, not an automatic Chrome update channel. Extensions installed using **Load unpacked** must be updated manually.
+
+For automatic updates for ordinary Chrome users, ClearTube must be published to the **Chrome Web Store**. Users install it once from the Store; Chrome then checks for and installs Store-published updates. Store publishing requires a Chrome Web Store developer account and publisher credentials. The release ZIP produced here is the build artifact that can be uploaded for a Store submission; it does not itself enable automatic updates.
+
 ## Product principles
 
 - Make intentional use easy and unplanned consumption harder.
