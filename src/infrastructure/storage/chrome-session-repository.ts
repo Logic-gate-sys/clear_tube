@@ -1,5 +1,5 @@
 import { IDLE_SESSION, type SessionState } from "../../shared/domain/session";
-import { normalizePreferences, type UserPreferences } from "../../shared/domain/profile";
+import { DEFAULT_PREFERENCES, normalizePreferences, type UserPreferences } from "../../shared/domain/profile";
 import type { SessionRepository } from "./session-repository";
 
 const SESSION_KEY = "cleartube.session";
