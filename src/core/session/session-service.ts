@@ -5,10 +5,18 @@ export interface SessionPolicy {
   recoveryMinutes: number;
 }
 
-export function startSession(current: SessionState, durationMinutes: number, now: number): SessionState {
+export function startSession(current: SessionState, durationMinutes: number, now: number, purpose: string): SessionState {
   if (current.status !== "idle") throw new Error("A session or recovery period is already active.");
   if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) throw new Error("Session duration must be positive.");
-  return { status: "active", startedAt: now, endsAt: now + durationMinutes * 60_000, recoveryEndsAt: null };
+  const intention = purpose.trim();
+  if (!intention) throw new Error("Enter a purpose for this session.");
+  return {
+    status: "active",
+    startedAt: now,
+    endsAt: now + durationMinutes * 60_000,
+    recoveryEndsAt: null,
+    purpose: intention
+  };
 }
 
 export function transitionAt(current: SessionState, now: number, policy: SessionPolicy): SessionState {
@@ -21,7 +29,8 @@ export function transitionAt(current: SessionState, now: number, policy: Session
       status: "recovery",
       startedAt: current.startedAt,
       endsAt: current.endsAt,
-      recoveryEndsAt
+      recoveryEndsAt,
+      purpose: current.purpose
     };
   }
   if (current.status === "recovery" && current.recoveryEndsAt !== null && now >= current.recoveryEndsAt) {
