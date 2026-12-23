@@ -13,14 +13,15 @@ async function readPreferences(): Promise<UserPreferences> {
 
 async function applyNavigationPolicy(state: SessionState): Promise<void> {
   const shouldBlock = state.status !== "active";
+  const addRules: chrome.declarativeNetRequest.Rule[] = shouldBlock ? [{
+    id: BLOCK_RULE_ID,
+    priority: 1,
+    action: { type: chrome.declarativeNetRequest.RuleActionType.BLOCK },
+    condition: { urlFilter: "||youtube.com/", resourceTypes: ["main_frame"] }
+  }] : [];
   await chrome.declarativeNetRequest.updateDynamicRules({
     removeRuleIds: [BLOCK_RULE_ID],
-    addRules: shouldBlock ? [{
-      id: BLOCK_RULE_ID,
-      priority: 1,
-      action: { type: "block" },
-      condition: { urlFilter: "||youtube.com/", resourceTypes: ["main_frame"] }
-    }] : []
+    addRules
   });
   const tabs = await chrome.tabs.query({ url: ["https://www.youtube.com/*", "https://youtube.com/*"] });
   for (const tab of tabs) {
