@@ -8,7 +8,7 @@ The MVP targets **YouTube only**. Platform-specific behaviour lives under `src/p
 
 ## Development
 
-Requirements: Node.js 20+ and npm.
+Requirements: Node.js 20.19+ and npm.
 
 ```bash
 npm install
