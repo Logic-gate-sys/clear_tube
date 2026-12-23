@@ -10,7 +10,8 @@
 - [x] CI workflow for typecheck, focused unit tests, and production build
 - [ ] Verify selectors and autoplay behaviour against current YouTube markup
 - [ ] Harden SPA navigation and test tab lifecycle edge cases
-- [ ] Improve popup state presentation and accessible onboarding
+- [x] Improve popup state presentation with live session/recovery countdown and disabled controls
+- [ ] Further accessibility review of onboarding
 - [ ] Manual Chrome installation and end-to-end verification
 
 A checkbox is complete when the code exists. Browser-dependent items remain open until manually verified in Chrome. The extension is not yet a finished release.
