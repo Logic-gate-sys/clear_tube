@@ -148,9 +148,9 @@ export async function renderPopup(root: HTMLDivElement): Promise<void> {
     });
   };
 
-  for (const control of root.querySelectorAll<HTMLInputElement | HTMLSelectElement>("#profile, #recovery, .settings input[type='checkbox']")) {
+  root.querySelectorAll<HTMLInputElement | HTMLSelectElement>("#profile, #recovery, .settings input[type='checkbox']").forEach((control) => {
     control.addEventListener("change", savePreferences);
-  }
+  });
 
   root.querySelectorAll<HTMLButtonElement>("[data-duration]").forEach((button) => {
     button.addEventListener("click", () => {
