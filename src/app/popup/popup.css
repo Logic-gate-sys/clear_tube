@@ -35,3 +35,5 @@ button:disabled, select:disabled, input:disabled { cursor: not-allowed; opacity:
 .setting input[type="checkbox"] { flex: 0 0 auto; width: 16px; height: 16px; accent-color: #d8f36a; }
 .secondary { width: 100%; margin-top: 14px; background: #242a32; font-size: 12px; font-weight: 650; }
 [hidden] { display: none !important; }
+
+.settings-feedback { margin: 10px 1px 0; color: #aebc82; font-size: 10px; }
