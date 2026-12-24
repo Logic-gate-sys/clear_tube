@@ -14,10 +14,19 @@ let recoveryEndsAt: number | null = null;
 let currentStatus: AccessStatus = "idle";
 let lastPreferences = normalizePreferences(undefined);
 let refreshInFlight = false;
+let restrictionSignature = "";
 
 function formatCountdown(milliseconds: number): string {
   const seconds = Math.ceil(Math.max(0, milliseconds) / 1_000);
   return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function syncRestrictions(): void {
+  if (!document.documentElement) return;
+  const signature = JSON.stringify(lastPreferences);
+  if (signature === restrictionSignature) return;
+  applyYouTubeRestrictions(lastPreferences.profile, lastPreferences);
+  restrictionSignature = signature;
 }
 
 function removeOverlay(): void {
@@ -98,7 +107,7 @@ function applyState(session: SessionSnapshot, preferences: UserPreferences): voi
   recoveryEndsAt = session.recoveryEndsAt;
   lastPreferences = preferences;
   // Content preferences are independent of session access and apply in every state.
-  applyYouTubeRestrictions(preferences.profile, preferences);
+  syncRestrictions();
 
   if (session.status === "active") {
     if (activeEndsAt === null || Date.now() >= activeEndsAt) {
@@ -158,7 +167,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
 // Mount at the earliest point Chrome exposes the document root. Keep the gate
 // mounted if YouTube replaces page content or removes injected nodes.
 function mountGate(): void {
-  if (!document.documentElement || hasContinued) return;
+  if (!document.documentElement) return;
+  syncRestrictions();
+  if (hasContinued) return;
   if (!document.getElementById(OVERLAY_ID)) renderOverlay(currentStatus);
 }
 gateObserver = new MutationObserver(() => {
