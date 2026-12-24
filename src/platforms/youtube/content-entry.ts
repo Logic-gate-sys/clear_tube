@@ -1,4 +1,4 @@
-import { applyYouTubeRestrictions } from "./restrictions";
+import { applyYouTubeRestrictions, enforceYouTubeAutoplay } from "./restrictions";
 import { pauseYouTubePlayback } from "./playback";
 import { normalizePreferences, type UserPreferences } from "../../shared/domain/profile";
 
@@ -26,9 +26,14 @@ function formatCountdown(milliseconds: number): string {
 function syncRestrictions(): void {
   if (!document.documentElement) return;
   const signature = JSON.stringify(lastPreferences);
-  if (signature === restrictionSignature) return;
-  applyYouTubeRestrictions(lastPreferences.profile, lastPreferences);
-  restrictionSignature = signature;
+  if (signature !== restrictionSignature) {
+    applyYouTubeRestrictions(lastPreferences.profile, lastPreferences);
+    restrictionSignature = signature;
+  } else {
+    // YouTube can recreate the player after initial injection. Re-check autoplay
+    // whenever its control is replaced or its accessible state changes.
+    enforceYouTubeAutoplay(lastPreferences.profile);
+  }
 }
 
 function removeOverlay(): void {
@@ -203,6 +208,11 @@ gateObserver = new MutationObserver(() => {
   // If the site removes it while access is still gated, restore it.
   mountGate();
 });
-gateObserver.observe(document, { childList: true, subtree: true });
+gateObserver.observe(document, {
+  childList: true,
+  subtree: true,
+  attributes: true,
+  attributeFilter: ["aria-checked", "aria-label", "title", "data-tooltip-text"]
+});
 mountGate();
 void syncFromBackground();
