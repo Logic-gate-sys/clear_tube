@@ -1,4 +1,5 @@
 import { applyYouTubeRestrictions } from "./restrictions";
+import { pauseYouTubePlayback } from "./playback";
 import { normalizePreferences, type UserPreferences } from "../../shared/domain/profile";
 
 const OVERLAY_ID = "cleartube-access-overlay";
@@ -107,6 +108,9 @@ function applyState(session: SessionSnapshot, preferences: UserPreferences): voi
   activeEndsAt = session.endsAt;
   recoveryEndsAt = session.recoveryEndsAt;
   lastPreferences = preferences;
+  // A page must not keep playing media behind the lock. Stop playback before
+  // rendering recovery/idle, and while an active session awaits admission.
+  if (session.status !== "active" || !hasContinued) pauseYouTubePlayback();
   // Content preferences are independent of session access and apply in every state.
   syncRestrictions();
 
@@ -162,7 +166,7 @@ async function syncFromBackground(): Promise<void> {
   }
 }
 
-chrome.runtime.onMessage.addListener((message: { type?: string }) => {
+// Capture play attempts while access is locked. YouTube can start media again\n// during SPA transitions or autoplay, so pausing only once at expiry is not enough.\ndocument.addEventListener("play", (event) => {\n  const locked = currentStatus !== "active" || !hasContinued || activeEndsAt === null || Date.now() >= activeEndsAt;\n  if (!locked) return;\n  const media = event.target;\n  if (media instanceof HTMLMediaElement) media.pause();\n  if (currentStatus === "active" && activeEndsAt !== null && Date.now() >= activeEndsAt) {\n    pauseYouTubePlayback();\n    void syncFromBackground();\n  }\n}, true);\n\nchrome.runtime.onMessage.addListener((message: { type?: string }) => {
   if (message.type === "SET_ACCESS") void syncFromBackground();
 });
 chrome.storage.onChanged.addListener((changes, area) => {
