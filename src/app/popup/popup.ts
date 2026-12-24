@@ -56,7 +56,7 @@ export async function renderPopup(root: HTMLDivElement): Promise<void> {
           <label class="setting"><span><strong>Hide suggestions</strong><small>Hide search autocomplete suggestions.</small></span><input id="hideSuggestions" type="checkbox"></label>
           <label class="setting"><span><strong>Hide recommendations</strong><small>Hide the home feed and related videos.</small></span><input id="hideRecommendations" type="checkbox"></label>
         </fieldset>
-        <button type="button" class="secondary" id="save-settings">Save settings</button>
+        <p class="settings-feedback" id="settings-feedback" aria-live="polite">Changes apply automatically.</p>
       </section>
     </section>`;
 
@@ -66,9 +66,12 @@ export async function renderPopup(root: HTMLDivElement): Promise<void> {
   const profile = root.querySelector<HTMLSelectElement>("#profile")!;
   const recovery = root.querySelector<HTMLSelectElement>("#recovery")!;
   const startButton = root.querySelector<HTMLButtonElement>("#start")!;
-  const saveButton = root.querySelector<HTMLButtonElement>("#save-settings")!;
+  const settingsFeedback = root.querySelector<HTMLParagraphElement>("#settings-feedback")!;
   let current: StateResponse | undefined;
   let selectedDuration: number | null = null;
+  let preferencesQueue = Promise.resolve();
+  let preferencesVersion = 0;
+  let initializedPreferences = false;
 
   const readPreferences = (): Preferences => ({
     profile: profile.value as Preferences["profile"], recoveryMinutes: Number(recovery.value),
@@ -100,10 +103,13 @@ export async function renderPopup(root: HTMLDivElement): Promise<void> {
       if (!state?.session) { status.textContent = state?.error ?? "Unable to read ClearTube status."; return; }
       current = state;
       const prefs = state.preferences ?? defaults;
-      profile.value = prefs.profile;
-      recovery.value = String(prefs.recoveryMinutes);
-      for (const key of ["grayscaleVideo", "disableShorts", "hideComments", "hidePlaylist", "hideSuggestions", "hideRecommendations"] as const) {
-        root.querySelector<HTMLInputElement>(`#${key}`)!.checked = prefs[key];
+      if (!initializedPreferences) {
+        profile.value = prefs.profile;
+        recovery.value = String(prefs.recoveryMinutes);
+        for (const key of ["grayscaleVideo", "disableShorts", "hideComments", "hidePlaylist", "hideSuggestions", "hideRecommendations"] as const) {
+          root.querySelector<HTMLInputElement>(`#${key}`)!.checked = prefs[key];
+        }
+        initializedPreferences = true;
       }
       const session = state.session;
       const target = session.status === "active" ? session.endsAt : session.status === "recovery" ? session.recoveryEndsAt : null;
@@ -128,12 +134,23 @@ export async function renderPopup(root: HTMLDivElement): Promise<void> {
     } catch { status.textContent = "ClearTube could not read its current status. Reopen the popup to retry."; }
   };
 
-  const savePreferences = async (): Promise<boolean> => {
-    const result = await chrome.runtime.sendMessage({ type: "SAVE_PREFERENCES", preferences: readPreferences() });
-    if (result?.error) { status.textContent = result.error; return false; }
-    status.textContent = "Settings saved. They won't change your current session.";
-    return true;
+  const savePreferences = (): void => {
+    const version = ++preferencesVersion;
+    const preferences = readPreferences();
+    settingsFeedback.textContent = "Applying changes…";
+    preferencesQueue = preferencesQueue.then(async () => {
+      const result = await chrome.runtime.sendMessage({ type: "SAVE_PREFERENCES", preferences });
+      if (version !== preferencesVersion) return;
+      if (result?.error) settingsFeedback.textContent = result.error;
+      else settingsFeedback.textContent = "Changes applied.";
+    }).catch(() => {
+      if (version === preferencesVersion) settingsFeedback.textContent = "Could not apply this change. Try again.";
+    });
   };
+
+  for (const control of root.querySelectorAll<HTMLInputElement | HTMLSelectElement>("#profile, #recovery, .settings input[type='checkbox']")) {
+    control.addEventListener("change", savePreferences);
+  }
 
   root.querySelectorAll<HTMLButtonElement>("[data-duration]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -143,11 +160,6 @@ export async function renderPopup(root: HTMLDivElement): Promise<void> {
         item.setAttribute("aria-pressed", String(item === button));
       });
     });
-  });
-  saveButton.addEventListener("click", async () => {
-    saveButton.disabled = true; saveButton.textContent = "Saving…";
-    try { await savePreferences(); } catch { status.textContent = "Could not save settings. Please try again."; }
-    finally { saveButton.disabled = false; saveButton.textContent = "Save settings"; }
   });
   startButton.addEventListener("click", async () => {
     if (current?.session.status !== "idle") return;
@@ -164,7 +176,7 @@ export async function renderPopup(root: HTMLDivElement): Promise<void> {
   });
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && (changes[SESSION_KEY] || changes[PREFERENCES_KEY])) void refresh();
+    if (area === "local" && changes[SESSION_KEY]) void refresh();
   });
   await refresh();
   window.setInterval(() => {
