@@ -14,6 +14,7 @@ let recoveryEndsAt: number | null = null;
 let currentStatus: AccessStatus = "idle";
 let lastPreferences = normalizePreferences(undefined);
 let refreshInFlight = false;
+let refreshPending = false;
 let restrictionSignature = "";
 
 function formatCountdown(milliseconds: number): string {
@@ -142,7 +143,7 @@ function applyState(session: SessionSnapshot, preferences: UserPreferences): voi
 }
 
 async function syncFromBackground(): Promise<void> {
-  if (refreshInFlight) return;
+  if (refreshInFlight) { refreshPending = true; return; }
   refreshInFlight = true;
   try {
     const response = await chrome.runtime.sendMessage({ type: "GET_STATE" }) as StateResponse;
@@ -154,6 +155,10 @@ async function syncFromBackground(): Promise<void> {
     renderOverlay("idle");
   } finally {
     refreshInFlight = false;
+    if (refreshPending) {
+      refreshPending = false;
+      void syncFromBackground();
+    }
   }
 }
 
