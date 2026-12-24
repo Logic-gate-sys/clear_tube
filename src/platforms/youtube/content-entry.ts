@@ -132,7 +132,7 @@ function applyState(session: SessionSnapshot, preferences: UserPreferences): voi
   if (!overlayTimer) {
     overlayTimer = setInterval(() => {
       if (currentStatus === "active" && activeEndsAt !== null) {
-        if (Date.now() >= activeEndsAt) void syncFromBackground();
+        if (Date.now() >= activeEndsAt) {\n          pauseYouTubePlayback();\n          void syncFromBackground();\n        }
         else {
           const output = document.getElementById(OVERLAY_ID)?.shadowRoot?.querySelector<HTMLElement>("#countdown");
           if (output && !output.hidden) output.textContent = formatCountdown(activeEndsAt - Date.now());
