@@ -16,5 +16,5 @@ export function pauseMediaElements(elements: Iterable<PausableMedia>): void {
 
 /** Stop all native video and audio playback on the current YouTube document. */
 export function pauseYouTubePlayback(): void {
-  pauseMediaElements(document.querySelectorAll<HTMLMediaElement>("video, audio"));
+  pauseMediaElements(Array.from(document.querySelectorAll<HTMLMediaElement>("video, audio")));
 }
