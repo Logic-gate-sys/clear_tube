@@ -23,7 +23,7 @@ async function publishAccessState(state: SessionState): Promise<void> {
   }
 }
 
-async function reconcile(): Promise<SessionState> {
+async function reconcileState(): Promise<SessionState> {
   const current = await repository.readSession();
   const preferences = await readPreferences();
   const next = transitionAt(current, Date.now(), { recoveryMinutes: preferences.recoveryMinutes });
@@ -32,6 +32,16 @@ async function reconcile(): Promise<SessionState> {
   const target = next.status === "active" ? next.endsAt : next.status === "recovery" ? next.recoveryEndsAt : null;
   await scheduleTransition(target);
   return next;
+}
+
+let operationQueue: Promise<unknown> = Promise.resolve();
+function enqueue<T>(operation: () => Promise<T>): Promise<T> {
+  const result = operationQueue.then(operation, operation);
+  operationQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
+function reconcile(): Promise<SessionState> {
+  return enqueue(reconcileState);
 }
 
 chrome.runtime.onInstalled.addListener(() => { void reconcile(); });
@@ -48,21 +58,23 @@ chrome.runtime.onMessage.addListener((message: {
 }, _sender, sendResponse) => {
   if (message.type === "START_SESSION" && typeof message.durationMinutes === "number" && typeof message.purpose === "string") {
     void (async () => {
-      const state = await reconcile();
+      return await enqueue(async () => {
+      const state = await reconcileState();
       const next = startSession(state, message.durationMinutes!, Date.now(), message.purpose!);
       await repository.writeSession(next);
       await publishAccessState(next);
       await scheduleTransition(next.endsAt);
       return next;
+      });
     })().then(sendResponse).catch((error: unknown) => sendResponse({ error: error instanceof Error ? error.message : "Unable to start session." }));
     return true;
   }
 
   if (message.type === "GET_STATE") {
-    void reconcile().then(async (session) => sendResponse({
-      session,
-      preferences: await repository.readPreferences()
-    })).catch((error: unknown) => sendResponse({ error: error instanceof Error ? error.message : "Unable to read session state." }));
+    void enqueue(async () => {
+      const session = await reconcileState();
+      return { session, preferences: await repository.readPreferences() };
+    }).then(sendResponse).catch((error: unknown) => sendResponse({ error: error instanceof Error ? error.message : "Unable to read session state." }));
     return true;
   }
 
@@ -84,7 +96,10 @@ chrome.runtime.onMessage.addListener((message: {
       hideSuggestions: message.preferences.hideSuggestions as boolean,
       hideRecommendations: message.preferences.hideRecommendations as boolean
     };
-    void repository.writePreferences(preferences).then(() => reconcile()).then(sendResponse)
+    void enqueue(async () => {
+      await repository.writePreferences(preferences);
+      return reconcileState();
+    }).then(sendResponse)
       .catch((error: unknown) => sendResponse({ error: error instanceof Error ? error.message : "Unable to save preferences." }));
     return true;
   }
