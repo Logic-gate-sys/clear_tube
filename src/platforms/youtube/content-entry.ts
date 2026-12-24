@@ -7,6 +7,7 @@ type SessionSnapshot = { status: AccessStatus; endsAt: number | null; recoveryEn
 type StateResponse = { session: SessionSnapshot; preferences: UserPreferences | null };
 
 let hasContinued = false;
+let gateObserver: MutationObserver | undefined;
 let overlayTimer: ReturnType<typeof setInterval> | undefined;
 let activeEndsAt: number | null = null;
 let recoveryEndsAt: number | null = null;
@@ -20,8 +21,10 @@ function formatCountdown(milliseconds: number): string {
 }
 
 function removeOverlay(): void {
+  // Mark the page as admitted before removing the node. The DOM observer must
+  // not interpret this intentional removal as YouTube having removed our gate.
+  hasContinued = true;
   document.getElementById(OVERLAY_ID)?.remove();
-  // Keep the deadline watcher alive after the user continues into YouTube.
 }
 
 function renderOverlay(status: AccessStatus): void {
@@ -69,7 +72,6 @@ function renderOverlay(status: AccessStatus): void {
     button.hidden = false;
     button.onclick = () => {
       if (activeEndsAt === null || Date.now() >= activeEndsAt) { void syncFromBackground(); return; }
-      hasContinued = true;
       removeOverlay();
       applyYouTubeRestrictions(lastPreferences.profile, lastPreferences);
     };
@@ -156,12 +158,14 @@ chrome.storage.onChanged.addListener((changes, area) => {
 // Mount at the earliest point Chrome exposes the document root. Keep the gate
 // mounted if YouTube replaces page content or removes injected nodes.
 function mountGate(): void {
-  if (!document.documentElement) return;
+  if (!document.documentElement || hasContinued) return;
   if (!document.getElementById(OVERLAY_ID)) renderOverlay(currentStatus);
 }
-const rootObserver = new MutationObserver(() => {
+gateObserver = new MutationObserver(() => {
+  // Once admitted, do not re-create the overlay when our own remove() runs.
+  // If the site removes it while access is still gated, restore it.
   mountGate();
 });
-rootObserver.observe(document, { childList: true, subtree: true });
+gateObserver.observe(document, { childList: true, subtree: true });
 mountGate();
 void syncFromBackground();
