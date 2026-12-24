@@ -116,6 +116,7 @@ function applyState(session: SessionSnapshot, preferences: UserPreferences): voi
 
   if (session.status === "active") {
     if (activeEndsAt === null || Date.now() >= activeEndsAt) {
+      pauseYouTubePlayback();
       void syncFromBackground();
       return;
     }
@@ -132,7 +133,10 @@ function applyState(session: SessionSnapshot, preferences: UserPreferences): voi
   if (!overlayTimer) {
     overlayTimer = setInterval(() => {
       if (currentStatus === "active" && activeEndsAt !== null) {
-        if (Date.now() >= activeEndsAt) {\n          pauseYouTubePlayback();\n          void syncFromBackground();\n        }
+        if (Date.now() >= activeEndsAt) {
+          pauseYouTubePlayback();
+          void syncFromBackground();
+        }
         else {
           const output = document.getElementById(OVERLAY_ID)?.shadowRoot?.querySelector<HTMLElement>("#countdown");
           if (output && !output.hidden) output.textContent = formatCountdown(activeEndsAt - Date.now());
@@ -166,7 +170,20 @@ async function syncFromBackground(): Promise<void> {
   }
 }
 
-// Capture play attempts while access is locked. YouTube can start media again\n// during SPA transitions or autoplay, so pausing only once at expiry is not enough.\ndocument.addEventListener("play", (event) => {\n  const locked = currentStatus !== "active" || !hasContinued || activeEndsAt === null || Date.now() >= activeEndsAt;\n  if (!locked) return;\n  const media = event.target;\n  if (media instanceof HTMLMediaElement) media.pause();\n  if (currentStatus === "active" && activeEndsAt !== null && Date.now() >= activeEndsAt) {\n    pauseYouTubePlayback();\n    void syncFromBackground();\n  }\n}, true);\n\nchrome.runtime.onMessage.addListener((message: { type?: string }) => {
+// Capture play attempts while access is locked. YouTube can start media again
+// during SPA transitions or autoplay, so pausing only once at expiry is not enough.
+document.addEventListener("play", (event) => {
+  const locked = currentStatus !== "active" || !hasContinued || activeEndsAt === null || Date.now() >= activeEndsAt;
+  if (!locked) return;
+  const media = event.target;
+  if (media instanceof HTMLMediaElement) media.pause();
+  if (currentStatus === "active" && activeEndsAt !== null && Date.now() >= activeEndsAt) {
+    pauseYouTubePlayback();
+    void syncFromBackground();
+  }
+}, true);
+
+chrome.runtime.onMessage.addListener((message: { type?: string }) => {
   if (message.type === "SET_ACCESS") void syncFromBackground();
 });
 chrome.storage.onChanged.addListener((changes, area) => {
