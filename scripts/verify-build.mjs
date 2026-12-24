@@ -28,7 +28,7 @@ for (const file of requiredFiles) {
 for (const entry of manifest.content_scripts ?? []) {
   for (const file of entry.js ?? []) {
     const source = readFileSync(join(dist, file), "utf8");
-    const hasModuleSyntax = /(^|[;\\n])\\s*(import(?:\\s|\\{|\\()|export(?:\\s|\\{))/m.test(source);
+    const hasModuleSyntax = /(^|[;\n])\s*(import(?:\s|\{|\()|export(?:\s|\{))/m.test(source);
     if (hasModuleSyntax) {
       fail("Content script must be a self-contained classic script without ES module syntax: " + file);
     }
