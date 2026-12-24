@@ -4,6 +4,29 @@ import { YOUTUBE_SELECTORS } from "./selectors";
 
 const STYLE_ID = "cleartube-distraction-controls";
 
+export interface AutoplayControlState {
+  ariaChecked: string | null;
+  ariaLabel: string | null;
+  title: string | null;
+  tooltip: string | null;
+}
+
+/** Resolve YouTube's autoplay state across its switch and tooltip variants. */
+export function isYouTubeAutoplayEnabled(state: AutoplayControlState): boolean {
+  if (state.ariaChecked === "true") return true;
+  if (state.ariaChecked === "false") return false;
+
+  const description = [state.ariaLabel, state.title, state.tooltip]
+    .filter((value): value is string => Boolean(value))
+    .join(" ")
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+
+  if (/autoplay (is )?on|turn off autoplay|disable autoplay/.test(description)) return true;
+  if (/autoplay (is )?off|turn on autoplay|enable autoplay/.test(description)) return false;
+  return false;
+}
+
 export function getYouTubeRestrictionStyles(
   profile: WeaknessProfile,
   settings: Partial<UserPreferences> = DEFAULT_PREFERENCES
@@ -17,8 +40,6 @@ export function getYouTubeRestrictionStyles(
   if (settings.hideSuggestions) rules.push(`${YOUTUBE_SELECTORS.searchSuggestions} { display: none !important; }`);
   if (settings.hideRecommendations) {
     rules.push(`${YOUTUBE_SELECTORS.relatedVideos} { display: none !important; }`);
-  }
-  if (settings.hideRecommendations) {
     rules.push(`${YOUTUBE_SELECTORS.homeFeed} { display: none !important; }`);
   }
   if (settings.grayscaleVideo) {
@@ -26,6 +47,22 @@ export function getYouTubeRestrictionStyles(
   }
 
   return rules.join("\n");
+}
+
+export function enforceYouTubeAutoplay(profile: WeaknessProfile): void {
+  if (profile !== "watching" && profile !== "both") return;
+
+  const autoplay = document.querySelector<HTMLElement>(YOUTUBE_SELECTORS.autoplay);
+  if (!autoplay) return;
+
+  const enabled = isYouTubeAutoplayEnabled({
+    ariaChecked: autoplay.getAttribute("aria-checked"),
+    ariaLabel: autoplay.getAttribute("aria-label"),
+    title: autoplay.getAttribute("title"),
+    tooltip: autoplay.getAttribute("data-tooltip-text")
+  });
+
+  if (enabled) autoplay.click();
 }
 
 export function applyYouTubeRestrictions(
@@ -40,10 +77,5 @@ export function applyYouTubeRestrictions(
   }
 
   style.textContent = getYouTubeRestrictionStyles(profile, settings);
-
-  const shouldDisableAutoplay = profile === "watching" || profile === "both";
-  if (!shouldDisableAutoplay) return;
-
-  const autoplay = document.querySelector<HTMLElement>(YOUTUBE_SELECTORS.autoplay);
-  if (autoplay?.getAttribute("aria-checked") === "true") autoplay.click();
+  enforceYouTubeAutoplay(profile);
 }
