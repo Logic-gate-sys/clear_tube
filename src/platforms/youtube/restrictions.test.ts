@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PREFERENCES } from "../../shared/domain/profile";
-import { getYouTubeRestrictionStyles } from "./restrictions";
+import { getYouTubeRestrictionStyles, isYouTubeAutoplayEnabled } from "./restrictions";
 
 describe("YouTube content settings", () => {
   it("disables Shorts by default without hiding comments or playlists", () => {
@@ -46,5 +46,21 @@ describe("YouTube content settings", () => {
     expect(styles).not.toContain("#playlist");
     expect(styles).not.toContain("#suggestions");
     expect(styles).not.toContain("grayscale(1)");
+  });
+
+  it("recognizes autoplay state from YouTube's switch accessibility state", () => {
+    expect(isYouTubeAutoplayEnabled({ ariaChecked: "true", ariaLabel: null, title: null, tooltip: null })).toBe(true);
+    expect(isYouTubeAutoplayEnabled({ ariaChecked: "false", ariaLabel: null, title: null, tooltip: null })).toBe(false);
+  });
+
+  it("recognizes autoplay state from accessible labels and tooltips", () => {
+    expect(isYouTubeAutoplayEnabled({ ariaChecked: null, ariaLabel: "Autoplay is on", title: null, tooltip: null })).toBe(true);
+    expect(isYouTubeAutoplayEnabled({ ariaChecked: null, ariaLabel: null, title: "Turn off autoplay", tooltip: null })).toBe(true);
+    expect(isYouTubeAutoplayEnabled({ ariaChecked: null, ariaLabel: "Autoplay is off", title: null, tooltip: null })).toBe(false);
+    expect(isYouTubeAutoplayEnabled({ ariaChecked: null, ariaLabel: null, title: null, tooltip: "Turn on autoplay" })).toBe(false);
+  });
+
+  it("fails closed when autoplay state is unknown rather than toggling blindly", () => {
+    expect(isYouTubeAutoplayEnabled({ ariaChecked: null, ariaLabel: null, title: null, tooltip: null })).toBe(false);
   });
 });
