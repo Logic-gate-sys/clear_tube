@@ -29,7 +29,10 @@ function renderOverlay(status: AccessStatus): void {
   if (!host) {
     host = document.createElement("div");
     host.id = OVERLAY_ID;
-    document.documentElement.append(host);
+    const root = document.documentElement;
+    if (!root) return;
+    host.style.cssText = "all:initial!important;position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;display:block!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;";
+    root.appendChild(host);
     const shadow = host.attachShadow({ mode: "open" });
     shadow.innerHTML = `
       <style>
@@ -92,6 +95,8 @@ function applyState(session: SessionSnapshot, preferences: UserPreferences): voi
   activeEndsAt = session.endsAt;
   recoveryEndsAt = session.recoveryEndsAt;
   lastPreferences = preferences;
+  // Content preferences are independent of session access and apply in every state.
+  applyYouTubeRestrictions(preferences.profile, preferences);
 
   if (session.status === "active") {
     if (activeEndsAt === null || Date.now() >= activeEndsAt) {
@@ -101,7 +106,6 @@ function applyState(session: SessionSnapshot, preferences: UserPreferences): voi
     if (previousStatus !== "active") hasContinued = false;
     if (hasContinued) {
       removeOverlay();
-      applyYouTubeRestrictions(preferences.profile, preferences);
     } else {
       renderOverlay("active");
     }
@@ -132,6 +136,7 @@ async function syncFromBackground(): Promise<void> {
   try {
     const response = await chrome.runtime.sendMessage({ type: "GET_STATE" }) as StateResponse;
     if (response?.session) applyState(response.session, normalizePreferences(response.preferences));
+    else { hasContinued = false; renderOverlay("idle"); }
   } catch {
     // Fail closed: an unavailable background worker must not expose YouTube.
     hasContinued = false;
@@ -148,6 +153,15 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && (changes["cleartube.session"] || changes["cleartube.preferences"])) void syncFromBackground();
 });
 
-// Install the blocking surface synchronously before requesting authoritative state.
-renderOverlay("idle");
+// Mount at the earliest point Chrome exposes the document root. Keep the gate
+// mounted if YouTube replaces page content or removes injected nodes.
+function mountGate(): void {
+  if (!document.documentElement) return;
+  if (!document.getElementById(OVERLAY_ID)) renderOverlay(currentStatus);
+}
+const rootObserver = new MutationObserver(() => {
+  mountGate();
+});
+rootObserver.observe(document, { childList: true, subtree: true });
+mountGate();
 void syncFromBackground();
